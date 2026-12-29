@@ -3,6 +3,7 @@ import { concatHex, keccak256, padHex, stringToHex, toBytes, type Address, type 
 import { parseLookup, runCheck } from "./check";
 import { parseConfig } from "./config";
 import { digest, sealHash, type Source } from "./hash";
+import { labelError } from "./label";
 import { HashMethodMismatch, SealNotFound, type RegistryReader, type SealRecord } from "./registry";
 
 const creator = "0x00000000000000000000000000000000000A11cE" as Address;
@@ -80,6 +81,24 @@ describe("parseLookup", () => {
     expect(parseLookup(" #12 ")).toEqual({ by: "id", id: 12n });
     expect(parseLookup(record.hash)).toEqual({ by: "hash", hash: record.hash as Hex });
     for (const bad of ["", "0", "-1", "1.5", "0x12", "abc"]) expect(parseLookup(bad)).toBeNull();
+  });
+});
+
+describe("labelError", () => {
+  it("allows 80 code points, whatever they take in UTF-16 or UTF-8", () => {
+    for (const unit of ["a", "é", "漢", "😀"]) {
+      expect(labelError(unit.repeat(80))).toBeUndefined();
+      expect(labelError(unit.repeat(81))).toMatch(/80 characters or fewer. It has 81/);
+    }
+  });
+  it("counts the trimmed label", () => {
+    expect(labelError(`  ${"a".repeat(80)} \n`)).toBeUndefined();
+    expect(labelError("   ")).toBeUndefined();
+  });
+  it("counts each code point of a joined emoji or a combining mark, as the contract does", () => {
+    expect(labelError("👩‍👩‍👧‍👦".repeat(11))).toBeUndefined();
+    expect(labelError("👩‍👩‍👧‍👦".repeat(12))).toMatch(/It has 84/);
+    expect(labelError("e\u0301".repeat(41))).toMatch(/It has 82/);
   });
 });
 

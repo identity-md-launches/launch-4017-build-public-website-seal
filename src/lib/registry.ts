@@ -17,8 +17,7 @@ import type { ChainConfig, RegistryConfig } from "./config";
 import { sealHash } from "./hash";
 
 /**
- * The registry interface this site expects. The registry is not deployed, so this is a proposal.
- * If the deployed contract differs, this file is the only one that has to change. See README.md.
+ * The interface of the deployed SealRegistry. Its address is in public/seal.config.json. See README.md.
  */
 export const registryAbi = parseAbi([
   "event Sealed(uint256 indexed id, address indexed creator, bytes32 indexed hash, uint64 sealedAt, string label)",

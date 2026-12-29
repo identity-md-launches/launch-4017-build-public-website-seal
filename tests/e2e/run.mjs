@@ -1,4 +1,4 @@
-// Browser checks of the built dist/. Needs Playwright and Foundry (forge, anvil). See README.md.
+// Browser checks of the built dist/ against a local copy of the deployed registry. Needs Playwright and Foundry (forge, anvil). See README.md.
 //   PLAYWRIGHT=/path/to/playwright/index.mjs node tests/e2e/run.mjs [screenshot-dir]
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs";
@@ -13,6 +13,7 @@ const { [engine]: launcher } = await import(process.env.PLAYWRIGHT ?? "playwrigh
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "../../dist");
 const shots = process.argv[2];
+const settings = JSON.parse(readFileSync(join(dist, "seal.config.json"), "utf8"));
 let passed = 0;
 const failures = [];
 const ok = (name, value, detail = "") => {
@@ -36,7 +37,7 @@ async function serve(config) {
 }
 
 // ---- A local chain with the fixture registry ----
-const PORT = engine === "chromium" ? 18545 : 18546;
+const PORT = Number(process.env.PORT ?? (engine === "chromium" ? 18545 : 18546));
 const RPC = `http://127.0.0.1:${PORT}`;
 const chain = defineChain({ id: 31337, name: "Test chain", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 const out = mkdtempSync(join(tmpdir(), "seal-e2e-"));
@@ -48,13 +49,19 @@ for (let i = 0; i < 100; i++) { try { await reader.getChainId(); break; } catch 
 const [creator] = await reader.request({ method: "eth_accounts" });
 const writer = createWalletClient({ account: creator, chain, transport: rpc(RPC) });
 const deploy = async (version) => (await reader.waitForTransactionReceipt({ hash: await writer.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object, args: [stringToHex(version, { size: 32 })] }) })).contractAddress;
-const registry = await deploy("SEAL_V1");
+// The exact code deployed on mainnet, read once and placed on the local chain. It has no constructor or immutables.
+const registry = settings.registry.address;
+const mainnet = createPublicClient({ transport: rpc(settings.chain.rpcUrl) });
+const code = await mainnet.getCode({ address: registry });
+if (!code) throw new Error("The deployed registry could not be read");
+await reader.request({ method: "anvil_setCode", params: [registry, code] });
 const otherMethod = await deploy("SEAL_V2");
 const abi = parseAbi(["function seal(bytes32,bytes32,string) returns (uint256)"]);
 const put = (address, i, o, label) => writer.writeContract({ address, abi, functionName: "seal", args: [keccak256(toBytes(i)), keccak256(toBytes(o)), label] });
 for (let n = 1; n <= 24; n++) await put(registry, `in ${n}`, `out ${n}`, n % 3 ? `Research report ${n}` : "");
 await put(otherMethod, "in 1", "out 1", "Other method");
 const expected = (i, o, who) => keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "address" }], [stringToHex("SEAL_V1", { size: 32 }), keccak256(toBytes(i)), keccak256(toBytes(o)), who]));
+const unset = { token: { address: null, pageUrl: null }, registry: { address: null, deployBlock: null }, chain: null };
 const live = (address, over = {}) => ({ token: { address: null, pageUrl: null }, registry: { address, deployBlock: 0 }, chain: { id: 31337, name: "Test chain", rpcUrl: RPC, explorerUrl: "https://explorer.invalid" }, ...over });
 
 // A window.ethereum backed by the local chain. It records every request it receives.
@@ -107,7 +114,7 @@ const fill = async (page, id, i, o) => { if (id) await page.getByLabel("Seal num
 const shot = (page, name, fullPage = true) => shots && page.screenshot({ path: join(shots, `${name}.png`), fullPage });
 
 async function beforeLaunch() {
-  const site = await serve();
+  const site = await serve(unset);
   const page = await open(site);
   ok("before launch: nothing is shown as checked", (await status(page)) === "Not checked yet");
   await fill(page, "1", "in", "out");
@@ -235,8 +242,7 @@ async function sealing() {
   await page.getByRole("link", { name: /Open seal/ }).waitFor({ timeout: 15000 });
   ok("create: sealed through the wallet", true);
   await shot(page, "1280-sealed");
-  await create.click();
-  ok("create: a refused duplicate is explained", await page.getByText("already be sealed").waitFor().then(() => true));
+  await labels(page, create);
   await page.goto(`${site.url}#/seals/25`);
   await page.getByRole("link", { name: "View the sealing transaction" }).waitFor();
   ok("seal page: stored hash equals the previewed hash", (await page.locator(".card").innerText()).includes(shown));
@@ -248,9 +254,9 @@ async function sealing() {
   await page.getByText("No seal with this number").waitFor();
   await page.goto(`${site.url}#/seals`);
   await page.locator(".seals tbody tr").first().waitFor();
-  ok("seals: newest 20 first", (await page.locator(".seals tbody tr").count()) === 20 && (await page.locator(".seals tbody a").first().innerText()) === "#25");
+  ok("seals: newest 20 first", (await page.locator(".seals tbody tr").count()) === 20 && (await page.locator(".seals tbody a").first().innerText()) === "#28");
   await page.getByRole("button", { name: "Show older seals" }).click();
-  await page.locator(".seals tbody tr").nth(24).waitFor();
+  await page.locator(".seals tbody tr").nth(27).waitFor();
   ok("seals: older seals load to the first", (await page.locator(".seals tbody a").last().innerText()) === "#1" && !(await page.getByRole("button", { name: "Show older seals" }).isVisible()));
   ok("seals: no row says Changed", !(await page.locator(".seals").innerText()).includes("Changed"));
   await page.goto(`${site.url}#/token`);
@@ -260,8 +266,40 @@ async function sealing() {
   site.close();
 }
 
+/** The registry accepts 80 code points after trimming. Longer labels must stop before the wallet. */
+async function labels(page, create) {
+  const field = page.getByLabel("Label (optional)");
+  const sent = () => page.evaluate(() => window.walletCalls.filter((method) => method === "eth_sendTransaction").length);
+  const before = await sent();
+  for (const [name, unit] of [["ASCII", "W"], ["emoji", "😀"]]) {
+    await field.fill(unit.repeat(81));
+    ok(`label: 81 ${name} characters are reported before signing`, await page.getByText("Shorten the label to 80 characters or fewer. It has 81.").isVisible() && (await field.getAttribute("aria-invalid")) === "true");
+    await create.click();
+    ok(`label: 81 ${name} characters stop before the wallet, with focus on the label`, (await sent()) === before && (await page.evaluate(() => document.activeElement?.id)) === "label");
+  }
+  await shot(page, "1280-label-too-long");
+  for (const [name, unit, id] of [["ASCII", "W", 26], ["emoji", "😀", 27], ["CJK", "漢", 28]]) {
+    await field.fill(`  ${unit.repeat(80)}  `);
+    ok(`label: 80 ${name} characters plus spaces are accepted`, !(await page.locator("#label-error").isVisible()));
+    await create.click();
+    await page.getByRole("link", { name: `Open seal ${id}` }).waitFor({ timeout: 15000 });
+    const [, , , stored] = await reader.readContract({ address: registry, abi: parseAbi(["function getSeal(uint256) view returns (bytes32,address,uint64,string)"]), functionName: "getSeal", args: [BigInt(id)] });
+    ok(`label: the registry stored 80 ${name} characters, trimmed`, stored === unit.repeat(80));
+  }
+  // Anyone can write a label with no spaces, so the longest one has to wrap at the narrowest width.
+  const narrow = await page.context().newPage();
+  await narrow.setViewportSize({ width: 320, height: 844 });
+  for (const route of ["", "seals", "seals/26"]) {
+    await narrow.goto(`${page.url().split("#")[0]}#/${route}`);
+    await narrow.getByText("W".repeat(80)).first().waitFor();
+    ok(`label: 80 unbroken characters fit at 320 on /${route}`, await narrow.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await shot(narrow, `320-long-label-${route.replace("/", "-") || "verify"}`);
+  }
+  await narrow.close();
+}
+
 async function layouts() {
-  const [empty, full] = await Promise.all([serve(), serve(live(registry))]);
+  const [empty, full] = await Promise.all([serve(unset), serve(live(registry))]);
   await each([320, 390, 768, 1024, 1440].map((width) => async () => {
     for (const [state, site] of [["empty", empty], ["live", full]]) for (const route of ["", "create", "seals", "seals/1", "token"]) {
       const page = await open(site, route, { width, height: width < 700 ? 844 : 900 });

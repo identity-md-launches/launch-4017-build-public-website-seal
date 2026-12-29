@@ -6,7 +6,7 @@ export type Source = { kind: "text"; text: string } | { kind: "file"; file: File
 
 export type Digest = { hash: Hex; size: number };
 
-/** The method in the contract brief. It stays a proposal until the deployed registry agrees with it. */
+/** The deployed registry's method. The site still asks the registry to confirm it before relying on it. */
 export const HASH_VERSION = "SEAL_V1";
 export const HASH_METHOD = `keccak256(abi.encode(
   bytes32("${HASH_VERSION}"),

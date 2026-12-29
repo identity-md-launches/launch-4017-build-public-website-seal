@@ -1,11 +1,14 @@
 {
-  "token": {
-    "address": null,
-    "pageUrl": null
-  },
+  "token": { "address": null, "pageUrl": null },
   "registry": {
-    "address": null,
-    "deployBlock": null
+    "address": "0x468a85a86aaee6e0b003daa76d570c621e706412",
+    "deployBlock": 26733210
   },
-  "chain": null
+  "chain": {
+    "id": 1,
+    "name": "Ethereum",
+    "rpcUrl": "https://ethereum-rpc.publicnode.com",
+    "explorerUrl": "https://etherscan.io",
+    "currency": { "name": "Ether", "symbol": "ETH", "decimals": 18 }
+  }
 }

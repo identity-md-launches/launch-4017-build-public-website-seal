@@ -1,12 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { BaseError, ContractFunctionRevertedError, createWalletClient, custom, type Hex } from "viem";
 import { SourceField, useDigest } from "../components/SourceField";
 import { HASH_METHOD, sealHash, type Source } from "../lib/hash";
+import { cleanLabel, labelError } from "../lib/label";
 import { HashMethodMismatch, registryAbi } from "../lib/registry";
 import { offlineReason, useLoad, useSite } from "../lib/site";
 import { errorCode, useWallet } from "../lib/wallet";
-
-const MAX_LABEL = 80;
 
 type Progress =
   | { step: "idle" }
@@ -20,6 +19,8 @@ export function Create() {
   const [input, setInput] = useState<Source | null>(null);
   const [output, setOutput] = useState<Source | null>(null);
   const [label, setLabel] = useState("");
+  const labelRef = useRef<HTMLInputElement>(null);
+  const labelTooLong = labelError(label);
   const [errors, setErrors] = useState<{ input?: string; output?: string }>({});
   const [progress, setProgress] = useState<Progress>({ step: "idle" });
   const inputHash = useDigest(input);
@@ -46,6 +47,7 @@ export function Create() {
 
   async function create() {
     setErrors({ input: input ? undefined : "Paste or upload the input.", output: output ? undefined : "Paste or upload the output." });
+    if (labelTooLong) return labelRef.current?.focus();
     if (!registry || !account || !hash || inputHash.state !== "ready" || outputHash.state !== "ready") return;
     let tx: Hex | undefined;
     try {
@@ -55,7 +57,7 @@ export function Create() {
         address: registry.config.address,
         abi: registryAbi,
         functionName: "seal",
-        args: [inputHash.hash, outputHash.hash, label.trim()],
+        args: [inputHash.hash, outputHash.hash, cleanLabel(label)],
         account: account.address,
       });
       setProgress({ step: "busy", text: "Confirm the seal in your wallet." });
@@ -86,8 +88,10 @@ export function Create() {
           <SourceField label="Output" placeholder="The AI result" value={output} hash={outputHash} onChange={change(setOutput, "output")} error={errors.output} />
           <div className="field">
             <label htmlFor="label">Label (optional)</label>
-            <input id="label" name="label" autoComplete="off" maxLength={MAX_LABEL} placeholder="Research report" value={label}
-              onChange={(event) => { setLabel(event.target.value); setProgress({ step: "idle" }); }} aria-describedby="label-note" />
+            <input id="label" ref={labelRef} name="label" autoComplete="off" placeholder="Research report" value={label}
+              onChange={(event) => { setLabel(event.target.value); setProgress({ step: "idle" }); }}
+              aria-invalid={labelTooLong ? true : undefined} aria-describedby="label-error label-note" />
+            <p id="label-error" className="error">{labelTooLong}</p>
             <p id="label-note" className="muted small">Public and permanent. It is a description, not proof of identity.</p>
           </div>
         </fieldset>
@@ -157,6 +161,6 @@ function explain(error: unknown, tx: Hex | undefined): string {
   if (error instanceof HashMethodMismatch) return "The registry uses a different hash method from this site. Nothing was signed.";
   if (errorCode(error) === 4001) return "Signature declined in the wallet. No seal was created.";
   if (error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError))
-    return "The registry refused this seal. The same result may already be sealed by this address. Nothing was signed.";
+    return "The registry refused this seal. Nothing was signed.";
   return "Unable to create the seal. Check your connection and wallet, then try again.";
 }

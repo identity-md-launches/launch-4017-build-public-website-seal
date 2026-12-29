@@ -43,7 +43,7 @@ Focus rings use `--text`. The streaks in `src/components/Backdrop.tsx` are the o
 | `--size-page` | 28px | `h1` on inner pages, status |
 | `--size-display` | 32 to 64px, fluid | Verify `h1` only |
 
-Weights are 400, 600 and 700. Headings are balanced; paragraphs stop at 62 to 65 characters. Full hashes wrap with `.value`; lists show `0x1234…abcd` with the full value in the title and on the seal page. Tables use tabular figures.
+Weights are 400, 600 and 700. Headings are balanced; paragraphs stop at 62 to 65 characters. Full hashes wrap with `.value`; lists show `0x1234…abcd` with the full value in the title and on the seal page. Labels can be 80 characters with no spaces, so any element that shows one needs `.wrap` or `.facts dd`, which break anywhere. Tables use tabular figures.
 
 ## Layout
 
@@ -74,6 +74,7 @@ Panels and the sheet use a 22px radius; buttons, inputs and rows use 12px. The s
 - **Header, Footer** (`src/components/Header.tsx`): current page is marked with `aria-current` and a cyan underline.
 - **WalletSheet** (`src/components/WalletSheet.tsx`): wallet list, phone links, or the connected account with network switch and Disconnect. Closes with Escape, the backdrop or the close button, and returns focus.
 - **SourceField** (`src/components/SourceField.tsx`): paste or upload, with the live hash and byte count below. `useDigest` does the hashing.
+- **Label field** (`src/pages/Create.tsx`): a plain input in `.field` with its error in `.error` below, then the permanent note. The error appears while the label is over 80 code points (`src/lib/label.ts`), sets `aria-invalid`, and takes focus if the form is submitted.
 - **Checker** (`src/components/Checker.tsx`): check form plus verification card. Pass `seal` when the record is already known.
 - **Facts** (`dl.facts`): label and value rows.
 - **SealTable** (`src/components/SealTable.tsx`): `RecentSeals`, `SealList`, `Empty`, `LoadError`.
