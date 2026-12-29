@@ -217,7 +217,7 @@ async function verifying() {
   other.close();
   const broken = await serve(live("0x123"));
   const refused = await open(broken, "token");
-  ok("config: a bad address is refused, not shown", (await refused.locator("dd", { hasText: /^TBA$/ }).count()) === 2 && (await refused.getByText("was refused").count()) === 1);
+  ok("config: a bad address is refused, not shown", (await refused.locator("dd", { hasText: /^TBA$/ }).count()) === 2 && (await refused.getByText("was refused").count()) === 1 && (await refused.getByText("not published yet").count()) === 0);
   broken.close();
   site.close();
 }

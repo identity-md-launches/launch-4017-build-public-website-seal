@@ -109,6 +109,12 @@ describe("parseConfig", () => {
       tokenAddress: null, registry: null, problem: null,
     });
   });
+  it("keeps the token address and its page link as supplied", () => {
+    const token = { address: "0x1415bc9f7a8b051405f8214651bb9e6b749c9b6a", pageUrl: "https://explorer.imd.fun/token/0x1415bc9f7a8b051405f8214651bb9e6b749c9b6a" };
+    const config = parseConfig({ token, registry: { address: creator }, chain });
+    expect(config).toMatchObject({ tokenPageUrl: token.pageUrl, problem: null });
+    expect(config.tokenAddress?.toLowerCase()).toBe(token.address);
+  });
   it("refuses bad, zero and chainless addresses", () => {
     expect(parseConfig({ token: { address: "0x123" } }).problem).toMatch(/token.address/);
     expect(parseConfig({ token: { address: `0x${"0".repeat(40)}` } }).problem).toMatch(/token.address/);

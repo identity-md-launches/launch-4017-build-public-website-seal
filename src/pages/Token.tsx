@@ -24,7 +24,7 @@ export function Token() {
           </dl>
           {config.problem && <p className="error">An address in the site settings was refused: {config.problem}.</p>}
           <p><a className="button primary" href={config.tokenPageUrl ?? DEFAULT_TRADE_URL} target="_blank" rel="noreferrer">Trade on IMD</a></p>
-          {!config.tokenAddress && (
+          {!config.tokenAddress && !config.problem && (
             <p className="muted">The official address is not published yet. Until it appears on this page, treat any address you find elsewhere as unofficial.</p>
           )}
         </div>

@@ -77,6 +77,7 @@ Panels and the sheet use a 22px radius; buttons, inputs and rows use 12px. The s
 - **Label field** (`src/pages/Create.tsx`): a plain input in `.field` with its error in `.error` below, then the permanent note. The error appears while the label is over 80 code points (`src/lib/label.ts`), sets `aria-invalid`, and takes focus if the form is submitted.
 - **Checker** (`src/components/Checker.tsx`): check form plus verification card. Pass `seal` when the record is already known.
 - **Facts** (`dl.facts`): label and value rows.
+- **Address row** (`AddressOrTba` in `src/pages/Token.tsx`): a full address in `.mono.value`, then Copy and an Explorer link in `.address`, which wraps them below the address when space is short. Copy reports its result in a `role="status"` note. With no address it shows TBA. The note that the token address is not published appears only when the setting is empty, not when it failed to load.
 - **SealTable** (`src/components/SealTable.tsx`): `RecentSeals`, `SealList`, `Empty`, `LoadError`.
 - **Stamp** (`src/components/Stamp.tsx`): `size`, `struck`, `title`.
 

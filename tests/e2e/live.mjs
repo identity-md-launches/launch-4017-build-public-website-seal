@@ -19,16 +19,18 @@ const ok = (name, value, detail = "") => {
 };
 
 // ---- The registry itself, asked directly ----
-const abi = parseAbi(["function sealCount() view returns (uint256)", "function computeHash(bytes32,bytes32,address) view returns (bytes32)"]);
+const abi = parseAbi(["function symbol() view returns (string)", "function sealCount() view returns (uint256)", "function computeHash(bytes32,bytes32,address) view returns (bytes32)"]);
 const client = createPublicClient({ transport: rpc(chain.rpcUrl) });
 const args = [keccak256(toBytes("an input")), keccak256(toBytes("an output")), registry.address];
-const [chainId, count, onchain] = await Promise.all([
+const [chainId, count, onchain, symbol] = await Promise.all([
   client.getChainId(),
   client.readContract({ address: registry.address, abi, functionName: "sealCount" }),
   client.readContract({ address: registry.address, abi, functionName: "computeHash", args }),
+  client.readContract({ address: token.address, abi, functionName: "symbol" }),
 ]);
 const local = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "address" }], [stringToHex("SEAL_V1", { size: 32 }), ...args]));
 ok(`contract: chain ${chainId}, sealCount ${count}`, chainId === chain.id);
+ok("contract: the token address answers with the symbol SEAL", symbol === "SEAL", symbol);
 ok("contract: computeHash equals the SEAL_V1 method", onchain === local, `${onchain} ${local}`);
 
 // ---- The site ----
@@ -113,15 +115,28 @@ await Promise.all([
     await page.getByText("No seal with this number").waitFor();
     ok("seal page: a number past sealCount is not found", true);
   })(),
-  (async () => {
-    const page = await open("token", 390);
-    await page.getByRole("button", { name: "Copy registry address" }).waitFor();
-    const text = await page.locator("main").innerText();
-    ok("token: Token CA is TBA and the registry is shown", token.address === null && (await page.locator("dd", { hasText: /^TBA$/ }).count()) === 1 && text.toLowerCase().includes(registry.address));
-    ok("token: the only address on the page is the registry", (text.match(/0x[0-9a-fA-F]{40}/g) ?? []).length === 1);
-    ok("token: the explorer link is the registry on the configured explorer", (await page.getByRole("link", { name: /Explorer/ }).getAttribute("href")).toLowerCase() === `${chain.explorerUrl}/address/${registry.address}`);
-    await shot(page, "390-token-full");
-  })(),
+  ...[320, 390, 768, 1440].map(async (width) => {
+    const page = await open("token", width);
+    await page.getByRole("button", { name: "Copy token address" }).waitFor();
+    const text = (await page.locator("main").innerText()).toLowerCase();
+    const row = async (name) => (await page.locator(".facts > div", { has: page.locator("dt", { hasText: name }) }).locator(".value").innerText()).toLowerCase();
+    const href = async (name) => (await page.getByRole("link", { name }).getAttribute("href")).toLowerCase();
+    ok(`token ${width}: Token CA and Seal registry show the configured addresses`, (await row("Token CA")) === token.address && (await row("Seal registry")) === registry.address);
+    ok(`token ${width}: no TBA, "not published" or other address`, !/tba|not published/.test(text) && text.match(/0x[0-9a-f]{40}/g).length === 2);
+    ok(`token ${width}: Trade on IMD opens the token page`, (await href("Trade on IMD")) === token.pageUrl);
+    ok(`token ${width}: explorer links use the same addresses`, (await href(/token address/)) === `${chain.explorerUrl}/address/${token.address}` && (await href(/registry address/)) === `${chain.explorerUrl}/address/${registry.address}`);
+    ok(`token ${width}: no sideways scroll`, !(await overflow(page)));
+    await shot(page, `${width}-token`);
+    await shot(page, `${width}-token-full`);
+    if (engine === "chromium") {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.getByRole("button", { name: "Copy token address" }).focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("Copied").waitFor();
+      ok(`token ${width}: Copy puts the token address on the clipboard`, (await page.evaluate(() => navigator.clipboard.readText())).toLowerCase() === token.address);
+      await shot(page, `${width}-token-copied`);
+    }
+  }),
 ]);
 
 const used = [...new Set(calls.map((call) => call.method))];

@@ -33,13 +33,13 @@ All asset URLs are relative and pages use hash routes, so `dist/` works at a dom
 
 | Field | Now | Notes |
 | --- | --- | --- |
-| `token.address` | `null` | The token is not deployed, so the site shows TBA. |
-| `token.pageUrl` | `null` | `null` links to https://imd.fun. |
+| `token.address` | [`0x1415…9b6a`](https://etherscan.io/address/0x1415bc9f7a8b051405f8214651bb9e6b749c9b6a) | Shown on the Token page. `null` shows TBA. |
+| `token.pageUrl` | [IMD Explorer](https://explorer.imd.fun/token/0x1415bc9f7a8b051405f8214651bb9e6b749c9b6a) | Where "Trade on IMD" goes. `null` links to https://imd.fun. |
 | `registry.address` | [`0x468a…6412`](https://etherscan.io/address/0x468a85a86aaee6e0b003daa76d570c621e706412) | Needs `chain` as well. |
 | `registry.deployBlock` | 26733210 | Used to find a seal's transaction. |
 | `chain` | Ethereum mainnet, PublicNode RPC | `rpcUrl` must be public and allow browser requests. |
 
-When the token is deployed, fill in `token.address` and `token.pageUrl`. A malformed or zero address is refused with a message and never displayed.
+The site displays and copies addresses with checksum capitals. They are the same addresses as the lowercase ones in the file. A malformed or zero address is refused with a message and never displayed.
 
 PublicNode serves only recent history without a personal token. On 29 December 2026 it answered log queries 9,000 blocks back (a little over a day) and refused them at 12,000. When the search from `deployBlock` is refused, a seal page links to the registry on the explorer instead of the sealing transaction. Checks and seal records are not affected. An RPC with full log history restores the link.
 
@@ -92,7 +92,7 @@ node tests/e2e/run.mjs [screenshot-dir]     # every flow, on a local chain
 BROWSER=webkit node tests/e2e/run.mjs       # or firefox with ONLY=verifying,sealing
 ```
 
-- `live.mjs` compares the site with the registry on Ethereum. It has no wallet and blocks any RPC call that is not a read. It does not need Foundry.
+- `live.mjs` compares the site with the registry and token on Ethereum. It has no wallet and blocks any RPC call that is not a read. It does not need Foundry.
 - `run.mjs` reads the registry's deployed code from Ethereum and places it on a local chain, so sealing is tested against the real contract without a real transaction. It also deploys `tests/e2e/TestRegistry.sol` there, a fixture that uses a different hash method. That is not the Seal registry. Do not deploy it.
 - Behind a proxy, also set `NODE_USE_ENV_PROXY=1` and `NO_PROXY=127.0.0.1`.
 
