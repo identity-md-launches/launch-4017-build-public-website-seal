@@ -1,0 +1,11 @@
+{
+  "token": {
+    "address": null,
+    "pageUrl": null
+  },
+  "registry": {
+    "address": null,
+    "deployBlock": null
+  },
+  "chain": null
+}
